@@ -2,22 +2,14 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Jest All",
+      "name": "Debug Vitest",
+      "type": "node",
       "request": "launch",
-      "runtimeArgs": [
-        "jest"
-      ],
-      "runtimeExecutable": "pnpm",
-      "skipFiles": [
-        "<node_internals>/**"
-      ],
-      "args": [
-        "--runInBand"
-      ],
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "--no-file-parallelism"],
       "console": "integratedTerminal",
-      "internalConsoleOptions": "neverOpen",
-      "disableOptimisticBPs": true,
-      "type": "pwa-node"
-    },
+      "skipFiles": ["<node_internals>/**"],
+      "autoAttachChildProcesses": true
+    }
   ]
 }

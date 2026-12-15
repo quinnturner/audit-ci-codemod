@@ -1,36 +1,44 @@
 import * as https from "https";
-import { AuditCiConfig } from "../audit-ci";
+import type { AuditCiConfig } from "../audit-ci";
 
 export async function getGitHubAdvisoryIdFromAdvisory(advisory: number) {
   return new Promise<string>((resolve, reject) => {
-    return https.get(`https://www.npmjs.com/advisories/${advisory}`, (res) => {
+    https.get(`https://www.npmjs.com/advisories/${advisory}`, (res) => {
       const { statusCode } = res;
       const contentType = res.headers["content-type"];
 
       // We expect to get a 301 redirect. Rather than following through, we just
       // need the location header.
-      if (res.statusCode >= 300 && res.statusCode < 400) {
-        const location = res.headers["location"];
-        const githubAdvisoryId = location.split("/").pop();
-        return resolve(githubAdvisoryId);
+      if (statusCode !== undefined && statusCode >= 300 && statusCode < 400) {
+        const location = res.headers.location;
+        const githubAdvisoryId =
+          typeof location === "string" ? location.split("/").pop() : undefined;
+        if (!githubAdvisoryId) {
+          res.resume();
+          reject(
+            new Error(`Redirect response for advisory ${advisory} is missing a location header`),
+          );
+          return;
+        }
+        resolve(githubAdvisoryId);
+        return;
       }
 
-      let error: Error;
+      let error: Error | undefined;
       // Any 2xx status code signals a successful response but
       // here we're only checking for 200.
       if (statusCode !== 200) {
-        error = new Error("Request Failed.\n" + `Status Code: ${statusCode}`);
-      } else if (!contentType || !/^application\/json/.test(contentType)) {
+        error = new Error(`Request Failed.\nStatus Code: ${statusCode}`);
+      } else if (typeof contentType !== "string" || !contentType.startsWith("application/json")) {
         error = new Error(
-          "Invalid content-type.\n" +
-            `Expected application/json but received ${contentType}`
+          `Invalid content-type.\nExpected application/json but received ${contentType}`,
         );
       }
       if (error) {
-        console.error(error.message);
         // Consume response data to free up memory
         res.resume();
-        return reject(error);
+        reject(error);
+        return;
       }
 
       res.setEncoding("utf8");
@@ -39,13 +47,8 @@ export async function getGitHubAdvisoryIdFromAdvisory(advisory: number) {
         rawData += chunk;
       });
       res.on("end", () => {
-        try {
-          console.log(rawData);
-          return resolve(rawData);
-        } catch (e: any) {
-          console.error(e.message);
-          return reject(e.message);
-        }
+        console.log(rawData);
+        resolve(rawData);
       });
     });
   });
@@ -71,18 +74,16 @@ function getAdvisoryFromAllowlistPath(allowlist: string | number) {
   }
 }
 
-async function mapAdvisoryToGitHubAdvisoryId(
-  allowlist: AuditCiConfig["allowlist"]
-) {
+async function mapAdvisoryToGitHubAdvisoryId(allowlist: AuditCiConfig["allowlist"]) {
   const result = new Map<number, string>();
   const advisoriesToFetch = new Set(
-    (allowlist
-      ?.map(getAdvisoryFromAllowlistPath)
-      .filter(Boolean) as number[]) || []
+    (allowlist?.map(getAdvisoryFromAllowlistPath) ?? []).filter(
+      (advisory): advisory is number => advisory !== undefined,
+    ),
   );
-  const promises = Array.from(advisoriesToFetch).map(async (a) => {
-    const githubAdvisory = await getGitHubAdvisoryIdFromAdvisory(a);
-    result.set(a, githubAdvisory);
+  const promises = Array.from(advisoriesToFetch).map(async (advisory) => {
+    const githubAdvisory = await getGitHubAdvisoryIdFromAdvisory(advisory);
+    result.set(advisory, githubAdvisory);
     return githubAdvisory;
   });
   await Promise.allSettled(promises);
@@ -90,34 +91,30 @@ async function mapAdvisoryToGitHubAdvisoryId(
   return result;
 }
 
-export async function transformAdvisoryToGitHubAdvisoryId(
-  config: AuditCiConfig
-) {
+export async function transformAdvisoryToGitHubAdvisoryId(config: AuditCiConfig) {
   const map = await mapAdvisoryToGitHubAdvisoryId(config.allowlist);
-  const newConfig = { ...config, allowlist: [...config.allowlist] };
-  newConfig.allowlist = config.allowlist.map((allowlist) => {
-    if (typeof allowlist === "number") {
-      return map.get(allowlist) || allowlist;
-    } else if (Number.isInteger(allowlist)) {
-      const advisory = Number.parseInt(allowlist);
-      return map.get(advisory) || advisory;
-    } else if (allowlist.includes("|")) {
-      const [advisory, ...rest] = allowlist.split("|");
-      const potentiallyAnNpmAdvisory = Number.parseInt(advisory, 10);
-      if (
-        Number.isInteger(potentiallyAnNpmAdvisory) &&
-        !Number.isNaN(potentiallyAnNpmAdvisory)
-      ) {
-        return (
-          (map.get(potentiallyAnNpmAdvisory) || advisory) + "|" + rest.join("")
-        );
+  const allowlist = config.allowlist ?? [];
+  const newConfig: AuditCiConfig = {
+    ...config,
+    allowlist: allowlist.map((entry) => {
+      if (typeof entry === "number") {
+        return map.get(entry) || entry;
+      } else if (Number.isInteger(entry)) {
+        const advisory = Number.parseInt(entry);
+        return map.get(advisory) || advisory;
+      } else if (entry.includes("|")) {
+        const [advisory, ...rest] = entry.split("|");
+        const potentiallyAnNpmAdvisory = Number.parseInt(advisory, 10);
+        if (Number.isInteger(potentiallyAnNpmAdvisory) && !Number.isNaN(potentiallyAnNpmAdvisory)) {
+          return (map.get(potentiallyAnNpmAdvisory) || advisory) + "|" + rest.join("");
+        } else {
+          // GitHub advisory
+          return entry;
+        }
       } else {
-        // GitHub advisory
-        return allowlist;
+        return entry;
       }
-    } else {
-      return allowlist;
-    }
-  });
+    }),
+  };
   return newConfig;
 }

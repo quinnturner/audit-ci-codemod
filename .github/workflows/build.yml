@@ -1,0 +1,53 @@
+name: Build and test
+
+on: [push, pull_request]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22.13.0", "24", "26"]
+    name: Build and test with Node ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run check-types
+      - run: pnpm run coverage
+      - run: pnpm run check:ci
+      - run: pnpm run test:package
+      - run: pnpm pack
+      - uses: actions/upload-artifact@v4
+        if: matrix.node == '26'
+        with:
+          name: package
+          path: "*.tgz"
+          if-no-files-found: error
+
+  # The package must keep running on the oldest supported Node.js version, which
+  # cannot run the build or test tooling, so the packed tarball is smoked here.
+  compat:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    name: Verify Node.js 12.9.0 compatibility
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - run: tar -xzf ./*.tgz
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "12.9.0"
+      # pnpm requires Node.js >=18, so use the npm bundled with Node.js 12 here
+      - name: Install production dependencies with the bundled npm 6
+        run: |
+          cd package
+          npm install --production --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Smoke test the packed package on Node.js 12.9.0
+        run: node scripts/test-package.cjs package

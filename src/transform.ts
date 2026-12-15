@@ -1,14 +1,11 @@
 import type { AuditCiConfig } from "./audit-ci";
-import { transformAdvisoryToGitHubAdvisoryId } from "./transforms/advisory-to-github.js";
-import { transformAdvisoriesAndWhitelistToAllowlist } from "./transforms/whitelist-to-allowlist.js";
+import { transformAdvisoryToGitHubAdvisoryId } from "./transforms/advisory-to-github";
+import { transformAdvisoriesAndWhitelistToAllowlist } from "./transforms/whitelist-to-allowlist";
 
 export async function transform(config: AuditCiConfig) {
-  let newConfig: AuditCiConfig =
-    transformAdvisoriesAndWhitelistToAllowlist(config);
-  console.log(
-    "Performed migration from advisories, whitelist, and path-whitelist to allowlist"
-  );
-  newConfig = await transformAdvisoryToGitHubAdvisoryId(newConfig);
+  const allowlisted = transformAdvisoriesAndWhitelistToAllowlist(config);
+  console.log("Performed migration from advisories, whitelist, and path-whitelist to allowlist");
+  const newConfig = await transformAdvisoryToGitHubAdvisoryId(allowlisted);
   console.log("Performed migration from NPM advisories to GitHub advisories");
   return newConfig;
 }
