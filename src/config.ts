@@ -1,23 +1,19 @@
-import { AuditCiConfig } from "./audit-ci";
-import * as jju from "jju";
-import * as fs from "fs";
+import { readFileSync, statSync, writeFileSync } from "fs";
+import { parse, update } from "jju";
+import type { AuditCiConfig } from "./audit-ci";
 
 export function readConfig(configPath: string): {
   originalFile: string;
   parsed: AuditCiConfig;
 } {
-  if (!fs.statSync(configPath).isFile()) {
+  if (!statSync(configPath).isFile()) {
     throw new Error(`${configPath} is not a file`);
   }
-  const file = fs.readFileSync(configPath, "utf-8");
-  return { originalFile: file, parsed: jju.parse(file, { mode: "json5" }) };
+  const file = readFileSync(configPath, "utf-8");
+  return { originalFile: file, parsed: parse(file, { mode: "json5" }) };
 }
 
-export function writeConfig(
-  originalInput: string,
-  config: AuditCiConfig,
-  configPath: string
-) {
-  const output = jju.update(originalInput, config, { mode: "json5" });
-  fs.writeFileSync(configPath, output, "utf-8");
+export function writeConfig(originalInput: string, config: AuditCiConfig, configPath: string) {
+  const output = update(originalInput, config, { mode: "json5" });
+  writeFileSync(configPath, output, "utf-8");
 }

@@ -6,6 +6,11 @@ Ensure that your `audit-ci` config is up to date with a codemod!
 npx @quinnturner/audit-ci-codemod
 ```
 
+## Requirements
+
+Runs on Node.js `>=12.9.0` so it can migrate configs in legacy CI environments.
+Development tooling (build, tests, linting) requires Node.js `>=22.13.0`.
+
 ## Examples
 
 ```jsonc
@@ -28,8 +33,8 @@ npx @quinnturner/audit-ci-codemod
     "1064917|github-build>axios",
     // Others to ensure modules and wildcards are supported
     "github-build",
-    "*|jest"
-  ]
+    "*|jest",
+  ],
 }
 ```
 
@@ -55,7 +60,19 @@ Turns into
     "*|jest",
     "GHSA-cph5-m8f7-6c5x",
     "axios",
-    "GHSA-74fj-2j2h-c42q|axios>follow-redirects"
-  ]
+    "GHSA-74fj-2j2h-c42q|axios>follow-redirects",
+  ],
 }
+```
+
+## Development
+
+```sh
+pnpm install
+pnpm build         # compile src/ to dist/ with tsc
+pnpm test          # vitest (watch mode)
+pnpm coverage      # vitest run --coverage
+pnpm check-types   # type-check with tsc
+pnpm check         # lint + format with oxlint and oxfmt
+pnpm test:package  # smoke test the built dist/ on the current Node.js
 ```

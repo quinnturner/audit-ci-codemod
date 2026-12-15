@@ -1,14 +1,13 @@
-import { AuditCiConfig } from "./../src/audit-ci";
+import type { AuditCiConfig } from "../src/audit-ci";
 
 export const emptyConfig: Readonly<AuditCiConfig> = {};
 
-export const deprecatedWhitelistWithInvalidAdvisoryIdsConfig: Readonly<AuditCiConfig> =
-  {
-    allowlist: [4, "jest", "6|mocha"],
-    whitelist: ["axios", "audit-ci"],
-    "path-whitelist": ["1234|axios", "2345|audit-ci"],
-    advisories: [1, 2, 3],
-  };
+export const deprecatedWhitelistWithInvalidAdvisoryIdsConfig: Readonly<AuditCiConfig> = {
+  allowlist: [4, "jest", "6|mocha"],
+  whitelist: ["axios", "audit-ci"],
+  "path-whitelist": ["1234|axios", "2345|audit-ci"],
+  advisories: [1, 2, 3],
+};
 
 export const fullAdvisoryToGitHubAdvisoryConfig: Readonly<AuditCiConfig> = {
   low: true,

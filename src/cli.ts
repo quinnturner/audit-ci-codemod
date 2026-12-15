@@ -1,30 +1,25 @@
 #!/usr/bin/env node
-import * as inquirer from "inquirer";
+import { createInterface } from "readline";
 import { readConfig, writeConfig } from "./config";
 import { transform } from "./transform";
 
-inquirer
-  .prompt([
-    {
-      type: "input",
-      name: "configPath",
-      message: "What's the path for the audit-ci config?",
-      default() {
-        return "./audit-ci.jsonc";
-      },
-    },
-  ])
-  .then(async ({ configPath }) => {
-    const { originalFile, parsed } = readConfig(configPath);
-    const newConfig = await transform(parsed);
-    writeConfig(originalFile, newConfig, configPath);
-  })
-  .catch((error) => {
-    if (error.isTtyError) {
-      // Prompt couldn't be rendered in the current environment
-      console.error("Prompt couldn't be rendered in the current environment");
-    } else {
-      // Something else went wrong
-      console.error(error);
-    }
+const defaultConfigPath = "./audit-ci.jsonc";
+
+async function main() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const configPath = await new Promise<string>((resolve) => {
+    rl.question(`What's the path for the audit-ci config? (${defaultConfigPath}) `, (answer) => {
+      rl.close();
+      resolve(answer.trim() || defaultConfigPath);
+    });
   });
+
+  const { originalFile, parsed } = readConfig(configPath);
+  const newConfig = await transform(parsed);
+  writeConfig(originalFile, newConfig, configPath);
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});
