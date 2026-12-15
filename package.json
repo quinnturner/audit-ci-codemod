@@ -1,6 +1,6 @@
 {
   "name": "@quinnturner/audit-ci-codemod",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Helps migrate audit-ci configurations",
   "keywords": [
     "audit-ci",
@@ -44,6 +44,7 @@
     "test": "vitest",
     "coverage": "vitest run --coverage",
     "test:package": "node scripts/test-package.cjs",
+    "release:check": "pnpm run build && pnpm run check:ci && pnpm run check-types && pnpm run coverage && pnpm run test:package",
     "prepack": "pnpm run build"
   },
   "dependencies": {

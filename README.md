@@ -76,3 +76,21 @@ pnpm check-types   # type-check with tsc
 pnpm check         # lint + format with oxlint and oxfmt
 pnpm test:package  # smoke test the built dist/ on the current Node.js
 ```
+
+## Releasing
+
+Releases use npm [staged publishing](https://docs.npmjs.com/cli/v11/commands/npm-stage), so a maintainer reviews every release before it goes live:
+
+1. Bump `version` in `package.json` on `main` (prerelease versions such as `1.2.0-beta.0` are staged under the `next` tag).
+2. Run the **Validate and stage npm release** workflow (Actions → Run workflow, enable `stage`). The `validate` job re-runs all checks and packs the tarball; the `stage` job submits it to npm staging over OIDC trusted publishing — no publish tokens are used.
+3. Review the staged release and approve it with your 2FA: `npm stage list`, then `npm stage approve <stage-id>` (or approve it on the npm website). Approving publishes the package with its `latest`/`next` tag.
+
+One-time setup: add a **GitHub Actions trusted publisher** for `@quinnturner/audit-ci-codemod` on npmjs.com (package settings) pointing at this repository, workflow `npmpublish.yml`, environment `npm`, with **stage publish** permission — or equivalently:
+
+```sh
+npm trust github @quinnturner/audit-ci-codemod \
+  --repo quinnturner/audit-ci-codemod \
+  --file npmpublish.yml \
+  --env npm \
+  --allow-stage-publish
+```

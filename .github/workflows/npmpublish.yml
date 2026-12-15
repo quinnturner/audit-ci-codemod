@@ -1,20 +1,26 @@
-name: Publish npm package
+name: Validate and stage npm release
 
 on:
-  release:
-    types: [created]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Submit the validated package to npm staging for maintainer review
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  id-token: write # npm provenance via OIDC
 
 concurrency:
   group: audit-ci-codemod-npm-release
   cancel-in-progress: false
 
 jobs:
-  publish:
+  validate:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      dist-tag: ${{ steps.package.outputs.dist-tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,12 +29,50 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run coverage
-      - run: pnpm run check-types
-      - run: pnpm run check:ci
-      # prepack builds dist/ before publishing
-      - run: pnpm publish --no-git-checks --provenance
+      - run: pnpm run release:check
+      - name: Select release version and distribution tag
+        id: package
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { name, version } = require('./package.json');
+          if (name !== '@quinnturner/audit-ci-codemod' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+            throw new Error('Unexpected release package');
+          }
+          const tag = version.includes('-') ? 'next' : 'latest';
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ndist-tag=${tag}\n`);
+          NODE
+      - run: npm pack --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-ci-codemod-${{ steps.package.outputs.version }}
+          path: quinnturner-audit-ci-codemod-${{ steps.package.outputs.version }}.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    if: inputs.stage && github.repository == 'quinnturner/audit-ci-codemod'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC for npm trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: audit-ci-codemod-${{ needs.validate.outputs.version }}
+      - name: Stage the validated tarball
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.npm_token }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_DIST_TAG: ${{ needs.validate.outputs.dist-tag }}
+        run: npm stage publish "./quinnturner-audit-ci-codemod-${RELEASE_VERSION}.tgz" --tag "$RELEASE_DIST_TAG" --ignore-scripts
